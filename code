@@ -1,0 +1,86 @@
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+
+#define F1 "/tmp/fifo1"
+#define F2 "/tmp/fifo2"
+
+int main()
+{
+    char str[1000], result[200];
+    int fd1,fd2;
+    int chars=0,words=0,lines=0;
+    pid_t pid;
+
+    unlink(F1);
+    unlink(F2);
+    mkfifo(F1,0666);
+    mkfifo(F2,0666);
+
+    pid=fork();
+
+    if(pid==0)
+    {
+        fd1=open(F1,O_RDONLY);
+        read(fd1,str,sizeof(str)-1);
+        close(fd1);
+
+        str[999]='\0';
+
+        for(int i=0;str[i]!='\0';i++)
+        {
+            if(str[i]!='\n')
+                chars++;
+
+            if(str[i]=='\n')
+                lines++;
+
+            if(str[i]!=' ' && str[i]!='\n' && str[i]!='\t')
+            {
+                if(i==0 || str[i-1]==' ' ||
+                   str[i-1]=='\n' || str[i-1]=='\t')
+                    words++;
+            }
+        }
+
+        if(chars>0 && str[strlen(str)-1]!='\n')
+            lines++;
+
+        fd2=open(F2,O_WRONLY);
+        sprintf(result,"Characters: %d\nWords: %d\nLines: %d\n",
+                chars,words,lines);
+        write(fd2,result,strlen(result));
+        close(fd2);
+        exit(0);
+    }
+    else
+    {
+        printf("Enter sentences: ");
+        fgets(str,sizeof(str),stdin);
+
+        fd1=open(F1,O_WRONLY);
+        write(fd1,str,strlen(str)+1);
+        close(fd1);
+
+        fd2=open(F2,O_RDONLY);
+        int n=read(fd2,result,sizeof(result)-1);
+        close(fd2);
+
+        if(n>0)
+        {
+            result[n]='\0';
+            printf("\n%s",result);
+        }
+
+        wait(NULL);
+        unlink(F1);
+        unlink(F2);
+    }
+
+    return 0;
+}
